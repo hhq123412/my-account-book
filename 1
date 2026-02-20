@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>家庭同步记账（升级版）</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{max-width:1000px;margin:20px auto;padding:0 20px;background:#f7f7fc}
+.card{background:white;padding:20px;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.06);margin-bottom:20px}
+input,button{padding:10px;border:1px solid #ddd;border-radius:8px;font-size:14px;margin:5px 0;width:100%}
+button{background:#4361ee;color:white;border:none;cursor:pointer}
+button.done{background:#2ecc71}
+.sum-box{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}
+.sum-item{padding:12px;background:#f8f9fa;text-align:center;border-radius:8px}
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;text-align:left;border-bottom:1px solid #eee}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>🧾 进账记账（可部分到账）</h2>
+  <input type="date" id="date" placeholder="日期">
+  <input type="number" id="totalMoney" placeholder="应收总金额">
+  <input type="number" id="receivedMoney" placeholder="已到账金额">
+  <button onclick="addRecord()">添加记录</button>
+</div>
+
+<div class="card">
+  <h3>📅 按日期统计</h3>
+  <input type="date" id="startDate">
+  <input type="date" id="endDate">
+  <button onclick="calcRange()">统计这段时间</button>
+  <div class="sum-box">
+    <div class="sum-item">应收总额<br><b id="sumTotal">0</b></div>
+    <div class="sum-item">已到账<br><b id="sumRec" style="color:green">0</b></div>
+    <div class="sum-item">未到账<br><b id="sumUnrec" style="color:red">0</b></div>
+    <div class="sum-item">完成率<br><b id="rate">0%</b></div>
+  </div>
+</div>
+
+<div class="chart-row">
+  <div class="card">
+    <h3>📊 应收金额构成</h3>
+    <canvas id="pieTotal" height="220"></canvas>
+  </div>
+  <div class="card">
+    <h3>✅ 已到账金额构成</h3>
+    <canvas id="pieRec" height="220"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <h3>📋 全部记录</h3>
+  <table>
+    <tr><th>日期</th><th>应收</th><th>已到账</th><th>状态</th><th>操作</th></tr>
+    <tbody id="list"></tbody>
+  </table>
+</div>
+
+<script>
+let list = JSON.parse(localStorage.getItem("records")) || [];
+let pieTotal, pieRec;
+
+function addRecord() {
+  const date = document.getElementById("date").value;
+  const total = +document.getElementById("totalMoney").value;
+  const rec = +document.getElementById("receivedMoney").value;
+  if (!date || !total) return alert("请填完整");
+  list.push({ date, total, rec });
+  save();
+}
+
+function save() {
+  localStorage.setItem("records", JSON.stringify(list));
+  renderAll();
+}
+
+function del(i) {
+  list.splice(i, 1);
+  save();
+}
+
+function calcRange() {
+  const s = document.getElementById("startDate").value;
+  const e = document.getElementById("endDate").value;
+  if (!s || !e) return alert("选开始和结束日期");
+  let t=0, r=0;
+  list.forEach(x => {
+    if (x.date >= s && x.date <= e) {
+      t += x.total;
+      r += x.rec;
+    }
+  });
+  showStats(t, r);
+}
+
+function showStats(total, rec) {
+  const unrec = total - rec;
+  const rate = total > 0 ? (rec / total * 100).toFixed(1) : 0;
+  document.getElementById("sumTotal").innerText = total;
+  document.getElementById("sumRec").innerText = rec;
+  document.getElementById("sumUnrec").innerText = unrec;
+  document.getElementById("rate").innerText = rate + "%";
+  drawPies(total, rec);
+}
+
+function renderAll() {
+  let tbody = document.getElementById("list");
+  tbody.innerHTML = "";
+  let t=0, r=0;
+  list.forEach((x, i) => {
+    t += x.total;
+    r += x.rec;
+    tbody.innerHTML += `
+    <tr>
+      <td>${x.date}</td>
+      <td>${x.total.toFixed(2)}</td>
+      <td>${x.rec.toFixed(2)}</td>
+      <td>${x.rec >= x.total ? "✅已完成" : x.rec > 0 ? "🔄部分到账" : "⏳未到账"}</td>
+      <td><button onclick="del(${i})">删除</button></td>
+    </tr>`;
+  });
+  showStats(t, r);
+}
+
+function drawPies(total, rec) {
+  const unrec = total - rec;
+  if (pieTotal) pieTotal.destroy();
+  pieTotal = new Chart(document.getElementById("pieTotal"), {
+    type: "pie",
+    data: {
+      labels: ["已到账", "未到账"],
+      datasets: [{ data: [rec, unrec], backgroundColor: ["#2ecc71", "#ff7675"] }]
+    }
+  });
+  if (pieRec) pieRec.destroy();
+  pieRec = new Chart(document.getElementById("pieRec"), {
+    type: "pie",
+    data: {
+      labels: ["已确认到账"],
+      datasets: [{ data: [rec], backgroundColor: ["#4361ee"] }]
+    }
+  });
+}
+
+window.onload = renderAll;
+</script>
+</body>
+</html>
